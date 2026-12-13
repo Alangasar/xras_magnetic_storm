@@ -3,14 +3,10 @@ import asyncio
 import re
 from datetime import timedelta
 
-import aiohttp
-import async_timeout
-
-from homeassistant.helpers.entity import Entity
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import DOMAIN, BASE_URL, CITIES, FORECAST_URL
+from .const import BASE_URL, CITIES, FORECAST_URL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,7 +15,7 @@ SCAN_INTERVAL = timedelta(minutes=5)
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
     """Настройка платформы сенсоров."""
-    city_key = config_entry.data["city"]
+    city_key = config_entry.options.get("city", config_entry.data["city"])
     
     sensors = [
         MagneticStormSensor(city_key, "today", 0),
@@ -124,9 +120,10 @@ class MagneticStormSensor(SensorEntity):
         session = async_get_clientsession(self.hass)
 
         try:
-            async with async_timeout.timeout(10):
-                response = await session.get(url)
-                data = await response.json()
+            async with asyncio.timeout(10):
+                async with session.get(url) as response:
+                    response.raise_for_status()
+                    data = await response.json()
 
             # Проверка наличия данных в ответе
             if not isinstance(data, dict) or "data" not in data or len(data["data"]) <= self._data_index:
